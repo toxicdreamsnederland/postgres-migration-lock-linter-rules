@@ -1,0 +1,128 @@
+[
+  {
+    "id": "PG001",
+    "severity": "ERROR",
+    "lock_mode": "SHARE",
+    "title": "CREATE INDEX without CONCURRENTLY",
+    "pattern": "CREATE\\s+(?:UNIQUE\\s+)?INDEX\\s+(?!CONCURRENTLY)",
+    "risk": "Blocks all INSERT/UPDATE/DELETE writes for the full duration of index build.",
+    "safe_fix": "Use CREATE INDEX CONCURRENTLY ... outside a transaction block."
+  },
+  {
+    "id": "PG002",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "DROP INDEX without CONCURRENTLY",
+    "pattern": "DROP\\s+INDEX\\s+(?!CONCURRENTLY)",
+    "risk": "Acquires ACCESS EXCLUSIVE lock blocking reads and writes.",
+    "safe_fix": "Use DROP INDEX CONCURRENTLY IF EXISTS ..."
+  },
+  {
+    "id": "PG003",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "ALTER TABLE ADD CONSTRAINT FOREIGN KEY without NOT VALID",
+    "pattern": "ADD\\s+CONSTRAINT\\s+\\S+\\s+FOREIGN\\s+KEY(?![\\s\\S]{0,160}NOT\\s+VALID)",
+    "risk": "Scans entire table while holding SHARE ROW EXCLUSIVE locks on both tables.",
+    "safe_fix": "Add constraint with NOT VALID first, then run ALTER TABLE ... VALIDATE CONSTRAINT in a separate statement."
+  },
+  {
+    "id": "PG004",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "ALTER TABLE ADD CONSTRAINT CHECK without NOT VALID",
+    "pattern": "ADD\\s+CONSTRAINT\\s+\\S+\\s+CHECK(?![\\s\\S]{0,160}NOT\\s+VALID)",
+    "risk": "Full table scan under ACCESS EXCLUSIVE lock.",
+    "safe_fix": "Add CHECK (...) NOT VALID, then VALIDATE CONSTRAINT."
+  },
+  {
+    "id": "PG005",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "ALTER COLUMN TYPE rewrite",
+    "pattern": "ALTER\\s+COLUMN\\s+\\S+\\s+(?:SET\\s+DATA\\s+)?TYPE\\s+",
+    "risk": "Triggers full table rewrite under ACCESS EXCLUSIVE lock in most conversions.",
+    "safe_fix": "Use expand-and-contract: add new column, dual-write/backfill in batches, swap."
+  },
+  {
+    "id": "PG006",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "SET NOT NULL without validated CHECK constraint",
+    "pattern": "ALTER\\s+COLUMN\\s+\\S+\\s+SET\\s+NOT\\s+NULL",
+    "risk": "Scans table under ACCESS EXCLUSIVE unless backed by an already VALID CHECK (col IS NOT NULL).",
+    "safe_fix": "Add CHECK (col IS NOT NULL) NOT VALID, VALIDATE CONSTRAINT, then SET NOT NULL (PG 12+)."
+  },
+  {
+    "id": "PG007",
+    "severity": "WARN",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "ADD COLUMN with volatile DEFAULT",
+    "pattern": "ADD\\s+COLUMN[\\s\\S]{0,120}DEFAULT\\s+(?:random|gen_random_uuid|uuid_generate_v4|clock_timestamp)\\s*\\(",
+    "risk": "Volatile defaults force full table rewrite in Postgres even on PG 11+.",
+    "safe_fix": "Add nullable column, set default for new rows, backfill in batches."
+  },
+  {
+    "id": "PG008",
+    "severity": "WARN",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "Missing lock_timeout guard before ALTER TABLE",
+    "pattern": "^\\s*ALTER\\s+TABLE",
+    "risk": "Waiting DDL queues behind long queries and blocks all subsequent SELECT/DML behind it.",
+    "safe_fix": "Prefix migration with SET lock_timeout = '2s'; SET statement_timeout = '10s';"
+  },
+  {
+    "id": "PG009",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "VACUUM FULL in migration",
+    "pattern": "VACUUM\\s+FULL",
+    "risk": "Rewrites entire table under ACCESS EXCLUSIVE lock, causing immediate downtime.",
+    "safe_fix": "Use pg_repack or tune autovacuum instead."
+  },
+  {
+    "id": "PG010",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "CLUSTER command on live table",
+    "pattern": "\\bCLUSTER\\s+\\w+",
+    "risk": "Full table rewrite under ACCESS EXCLUSIVE lock.",
+    "safe_fix": "Use pg_repack --order-by instead."
+  },
+  {
+    "id": "PG011",
+    "severity": "WARN",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "RENAME COLUMN / RENAME TABLE without view compatibility",
+    "pattern": "ALTER\\s+TABLE\\s+\\S+\\s+RENAME\\s+(?:COLUMN|TO)\\s+",
+    "risk": "Breaks running app replicas during rolling zero-downtime deploys.",
+    "safe_fix": "Expand-and-contract or compatibility view during blue/green deploy."
+  },
+  {
+    "id": "PG012",
+    "severity": "WARN",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "DROP COLUMN without ignoring in ORM first",
+    "pattern": "ALTER\\s+TABLE\\s+\\S+\\s+DROP\\s+COLUMN",
+    "risk": "Active application pods running SELECT * or old ORM models throw 500s.",
+    "safe_fix": "Remove column references in app deploy N, drop column in deploy N+1."
+  },
+  {
+    "id": "PG013",
+    "severity": "ERROR",
+    "lock_mode": "ACCESS EXCLUSIVE",
+    "title": "TRUNCATE in production migration",
+    "pattern": "\\bTRUNCATE\\s+(?:TABLE\\s+)?\\w+",
+    "risk": "Acquires ACCESS EXCLUSIVE and permanently destroys rows.",
+    "safe_fix": "Batch DELETE with LIMIT or move to isolated maintenance script."
+  },
+  {
+    "id": "PG014",
+    "severity": "WARN",
+    "lock_mode": "SHARE",
+    "title": "REINDEX without CONCURRENTLY",
+    "pattern": "REINDEX\\s+(?:INDEX|TABLE|DATABASE)\\s+(?!CONCURRENTLY)",
+    "risk": "Blocks writes during index rebuild.",
+    "safe_fix": "Use REINDEX INDEX CONCURRENTLY (Postgres 12+)."
+  }
+]
